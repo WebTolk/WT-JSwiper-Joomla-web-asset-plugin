@@ -29,25 +29,22 @@ jobs:
           # Проверяем, существует ли уже релиз с таким номером в этом репозитории
           if curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
                   -H "Accept: application/vnd.github.v3+json" \
-                  "https://api.github.com/repos/${{ github.repository }}/releases/tags/${{ env.LATEST_RELEASE }}" | jq -e .tag_name > /dev/null 2>&1; then
-            echo "Release ${{ env.LATEST_RELEASE }} already exists. Exiting."
+                  "https://api.github.com/repos/${{ github.repository }}/releases/tags/v${{ env.LATEST_RELEASE }}" | jq -e .tag_name > /dev/null 2>&1; then
+            echo "Release v${{ env.LATEST_RELEASE }} already exists. Exiting."
             echo "release_exists=true" >> $GITHUB_OUTPUT
           else
-            echo "Release ${{ env.LATEST_RELEASE }} does not exist. Continuing."
+            echo "Release v${{ env.LATEST_RELEASE }} does not exist. Continuing."
             echo "release_exists=false" >> $GITHUB_OUTPUT
           fi
 
-      - name: Exit if release exists
-        if: steps.check_release.outputs.release_exists == 'true'
-        run: |
-          echo "Release ${{ env.LATEST_RELEASE }} already exists. Exiting workflow."
-          exit 0
-
+      # Добавляем условие 'if' для всех последующих шагов
+      # Они выполняются только если релиз НЕ существует
       - name: Download Swiper files
+        if: steps.check_release.outputs.release_exists != 'true'
         run: |
           # Папки media/css и media/js уже существуют, как сказано в задании
           RELEASE_NUM=${{ env.LATEST_RELEASE }}
-          # Убираем лишние пробелы из URL
+          # Используем RELEASE_NUM напрямую, без лишних пробелов
           CSS_URL="https://cdn.jsdelivr.net/npm/swiper@${RELEASE_NUM}/swiper-bundle.min.css"
           JS_URL="https://cdn.jsdelivr.net/npm/swiper@${RELEASE_NUM}/swiper-bundle.min.js"
           MAP_URL="https://cdn.jsdelivr.net/npm/swiper@${RELEASE_NUM}/swiper-bundle.min.js.map"
@@ -57,6 +54,7 @@ jobs:
           curl -L $MAP_URL -o media/js/swiper-bundle.min.js.map
 
       - name: Prepare Build Variables
+        if: steps.check_release.outputs.release_exists != 'true'
         run: |
           BUILD_DATE=$(date +%d.%m.%Y)
           BUILD_YEAR=$(date +%Y)
@@ -66,6 +64,7 @@ jobs:
 
       # Объединённый шаг для замены плейсхолдеров во всех текстовых файлах, включая XML, JSON, PHP
       - name: Update placeholders in all text files
+        if: steps.check_release.outputs.release_exists != 'true'
         run: |
           # Заменяем плейсхолдеры во всех текстовых файлах
           # Ищем файлы с расширениями, обычно являющиеся текстовыми, или без расширения
@@ -77,6 +76,7 @@ jobs:
 
       # Создаём ZIP-архив с обработанными файлами
       - name: Create ZIP archive
+        if: steps.check_release.outputs.release_exists != 'true'
         run: |
           ZIP_NAME="wtjswiper_${{ env.LATEST_RELEASE }}.zip"
           # Создаём архив, включая все файлы из репозитория, но исключая .git, .github, README.md, LICENSE и другие указанные
@@ -85,12 +85,13 @@ jobs:
 
       # Этот шаг создает релиз в *вашем* репозитории плагина Joomla и прикрепляет ZIP
       - name: Create Release in Plugin Repository
+        if: steps.check_release.outputs.release_exists != 'true'
         id: create_release
         uses: actions/create-release@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tag_name: ${{ env.LATEST_RELEASE }} # Используем версию Swiper как тег для релиза
+          tag_name: v${{ env.LATEST_RELEASE }} # Используем версию Swiper как тег для релиза, добавляем 'v'
           release_name: "Plugin Release v.${{ env.LATEST_RELEASE }}" # Название релиза
           body: | # Тело релиза (опционально)
             This release updates the Swiper library to version ${{ env.LATEST_RELEASE }}.
@@ -99,6 +100,7 @@ jobs:
 
       # Прикрепляем ZIP-архив к созданному релизу
       - name: Upload Release Asset
+        if: steps.check_release.outputs.release_exists != 'true'
         uses: actions/upload-release-asset@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
